@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Products</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Inter', system-ui, sans-serif;
+      background: #0f0f11;
+      color: #e8e8ed;
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 24px 32px;
+      border-bottom: 1px solid #1e1e24;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    header h1 { font-size: 1.1rem; font-weight: 600; letter-spacing: -0.01em; }
+    header span { font-size: 0.8rem; color: #666; }
+
+    .controls {
+      padding: 20px 32px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      border-bottom: 1px solid #1e1e24;
+    }
+
+    select {
+      background: #18181b;
+      border: 1px solid #2a2a30;
+      color: #e8e8ed;
+      padding: 8px 12px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      cursor: pointer;
+    }
+
+    select:focus { outline: 2px solid #7c6af7; outline-offset: 1px; }
+
+    #count { font-size: 0.8rem; color: #555; margin-left: auto; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    thead th {
+      padding: 12px 32px;
+      text-align: left;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #555;
+      border-bottom: 1px solid #1e1e24;
+      font-weight: 500;
+    }
+
+    tbody tr {
+      border-bottom: 1px solid #18181b;
+      transition: background 0.1s;
+    }
+
+    tbody tr:hover { background: #141418; }
+
+    tbody td {
+      padding: 14px 32px;
+      font-size: 0.875rem;
+    }
+
+    .category-pill {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      background: #1e1e24;
+      color: #999;
+    }
+
+    .price { font-variant-numeric: tabular-nums; color: #a3e635; }
+
+    .date { color: #555; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+
+    .pagination {
+      padding: 24px 32px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      background: #18181b;
+      border: 1px solid #2a2a30;
+      color: #e8e8ed;
+      padding: 8px 18px;
+      border-radius: 6px;
+      font-size: 0.875rem;
+      cursor: pointer;
+      transition: background 0.1s;
+    }
+
+    button:hover:not(:disabled) { background: #222228; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    #loading {
+      padding: 60px 32px;
+      color: #444;
+      font-size: 0.875rem;
+    }
+
+    #error {
+      padding: 20px 32px;
+      color: #f87171;
+      font-size: 0.875rem;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Products</h1>
+    <span>200k catalog</span>
+  </header>
+
+  <div class="controls">
+    <select id="category-filter">
+      <option value="">All Categories</option>
+    </select>
+    <span id="count"></span>
+  </div>
+
+  <div id="error"></div>
+  <div id="loading">Loading…</div>
+
+  <table id="table" style="display:none">
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Name</th>
+        <th>Category</th>
+        <th>Price</th>
+        <th>Created</th>
+      </tr>
+    </thead>
+    <tbody id="tbody"></tbody>
+  </table>
+
+  <div class="pagination" id="pagination" style="display:none">
+    <button id="prev-btn" disabled>← Prev</button>
+    <button id="next-btn" disabled>Next →</button>
+  </div>
+
+  <script>
+    // Replace with your deployed backend URL
+    // const API = 'https://your-backend.onrender.com';
+    const API = 'http://localhost:3000';
+
+    const categoryFilter = document.getElementById('category-filter');
+    const tbody = document.getElementById('tbody');
+    const table = document.getElementById('table');
+    const loading = document.getElementById('loading');
+    const errorDiv = document.getElementById('error');
+    const pagination = document.getElementById('pagination');
+    const prevBtn = document.getElementById('prev-btn');
+    const nextBtn = document.getElementById('next-btn');
+    const countEl = document.getElementById('count');
+
+    // Cursor stack: index 0 = page 1 (no cursor), each push = next page's cursor
+    let cursorStack = [null];
+    let currentPage = 0;
+    let currentCategory = '';
+
+    async function fetchProducts(cursor) {
+      loading.style.display = 'block';
+      table.style.display = 'none';
+      errorDiv.style.display = 'none';
+
+      const params = new URLSearchParams({ limit: 20 });
+      if (cursor) params.set('cursor', cursor);
+      if (currentCategory) params.set('category', currentCategory);
+
+      try {
+        const res = await fetch(`${API}/products?${params}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const { data, nextCursor } = await res.json();
+
+        tbody.innerHTML = data.map(p => `
+          <tr>
+            <td>${p.id}</td>
+            <td>${p.name}</td>
+            <td><span class="category-pill">${p.category}</span></td>
+            <td class="price">₹${parseFloat(p.price).toLocaleString('en-IN', {minimumFractionDigits:2})}</td>
+            <td class="date">${new Date(p.created_at).toLocaleDateString('en-IN', {day:'2-digit',month:'short',year:'numeric'})}</td>
+          </tr>
+        `).join('');
+
+        // If we're on a new next-page, push the next cursor
+        if (nextCursor && cursorStack.length === currentPage + 1) {
+          cursorStack.push(nextCursor);
+        }
+
+        prevBtn.disabled = currentPage === 0;
+        nextBtn.disabled = !nextCursor;
+        countEl.textContent = `Page ${currentPage + 1} · ${data.length} items`;
+
+        table.style.display = '';
+        pagination.style.display = '';
+      } catch (e) {
+        errorDiv.textContent = `Failed to load: ${e.message}`;
+        errorDiv.style.display = 'block';
+      } finally {
+        loading.style.display = 'none';
+      }
+    }
+
+    async function loadCategories() {
+      const res = await fetch(`${API}/categories`);
+      const cats = await res.json();
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c; opt.textContent = c;
+        categoryFilter.appendChild(opt);
+      });
+    }
+
+    categoryFilter.addEventListener('change', () => {
+      currentCategory = categoryFilter.value;
+      cursorStack = [null];
+      currentPage = 0;
+      fetchProducts(null);
+    });
+
+    nextBtn.addEventListener('click', () => {
+      currentPage++;
+      fetchProducts(cursorStack[currentPage]);
+    });
+
+    prevBtn.addEventListener('click', () => {
+      currentPage--;
+      fetchProducts(cursorStack[currentPage]);
+    });
+
+    loadCategories();
+    fetchProducts(null);
+  </script>
+</body>
+</html>
